@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Ortam
+.venv/
+.env
+
+# Veri ve deney çıktıları
+data/*
+!data/.gitkeep
+experiments/*
+!experiments/.gitkeep
+
+# Model dosyaları
+models/
+
+# Büyük dosyalar
+*.pt
+*.pth
+*.onnx
+*.avi
+*.mp4
+*.h5
+*.npz
+
+# Notebook
+.ipynb_checkpoints/
+
+# LaTeX ara dosyaları
+paper/**/*.aux
+paper/**/*.log
+paper/**/*.out
+paper/**/*.bbl
+paper/**/*.blg
+paper/**/*.synctex.gz
+paper/**/*.fls
+paper/**/*.fdb_latexmk
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

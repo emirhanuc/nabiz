@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nabiz"
+version = "0.1.0"
+description = "Camera-based contactless heart rate estimation (rPPG): classical vs. deep vs. hybrid methods."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Emirhan Uç" }]
+dependencies = [
+    "numpy",
+    "scipy",
+    "opencv-contrib-python",
+    "mediapipe",
+    "matplotlib",
+    "pandas",
+    "pyyaml",
+    "tqdm",
+    "gradio",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

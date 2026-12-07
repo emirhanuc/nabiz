@@ -1,0 +1,141 @@
+# nabiz varsayılan yapılandırma
+# Göreli yollar proje köküne göre çözülür.
+
+camera:
+  index: 0                  # OpenCV kamera indeksi
+  frame_width: 640          # istenen çözünürlük (kamera desteklemezse en yakını kullanılır)
+  frame_height: 480
+  # rPPG için otomatik pozlama/beyaz dengesi kapalı olmalı: ikisi de piksel
+  # yoğunluğunu kare kare değiştirip nabız sinyaline gürültü ekler.
+  # false -> CAP_PROP ile kapatmayı dener; kameranın kabul edip etmediği loglanır.
+  auto_exposure: false
+  auto_white_balance: false
+
+demo:
+  fps_window: 30            # FPS kayan ortalaması için kare sayısı
+  window_name: "nabiz - webcam test"
+
+vision:
+  # MediaPipe Tasks FaceLandmarker modeli (float16, v1). İndirme:
+  # https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+  model_path: models/face_landmarker.task
+  min_detection_confidence: 0.5
+  min_presence_confidence: 0.5
+  min_tracking_confidence: 0.5
+  # Landmark titremesi için EMA: smoothed = alpha * yeni + (1 - alpha) * önceki.
+  # 1.0 = yumuşatma yok; küçüldükçe daha düzgün ama daha gecikmeli.
+  landmark_ema_alpha: 0.5
+
+  # ROI poligonları: MediaPipe 468 noktalı canonical face mesh indeksleri, sıralı (poligon köşe sırası).
+  # Kaynak: google-ai-edge/mediapipe deposu,
+  #   mediapipe/modules/face_geometry/data/canonical_face_model_uv_visualization.png
+  #   mediapipe/modules/face_geometry/data/canonical_face_model.obj
+  # Seçim canonical model üzerinde çizilerek doğrulandı. Sol/sağ, DENEĞİN kendi sol/sağıdır
+  # (MediaPipe kuralı: 33 = sağ göz dış köşesi, 263 = sol göz dış köşesi).
+  # Sol ve sağ yanak birbirinin ayna eşidir.
+  rois:
+    # Kaşların hemen üstü ile alın ortası arasındaki bant; saç çizgisi (10, 67, 297) dışarıda bırakıldı.
+    forehead: [69, 108, 151, 337, 299, 296, 336, 9, 107, 66]
+    # Gözün altı, burun-dudak çizgisinin dışı (elmacık bölgesi).
+    left_cheek: [346, 347, 330, 266, 425, 411, 352]
+    right_cheek: [117, 118, 101, 36, 205, 187, 123]
+
+  skin:
+    enabled: true
+    # YCrCb deri eşikleri (Y serbest). Kaynak: D. Chai, K. N. Ngan, "Face segmentation using
+    # skin-color map in videophone applications", IEEE TCSVT 9(4), 1999.
+    cr_min: 133
+    cr_max: 173
+    cb_min: 77
+    cb_max: 127
+
+  # ROI ∩ deri maskesinde bundan az piksel kalırsa o ROI'nin değeri NaN olur.
+  min_valid_pixels: 50
+
+roi_viewer:
+  window_name: "nabiz - ROI viewer"
+  plot_seconds: 10          # alttaki ham sinyal grafiğinin zaman penceresi
+  save_seconds: 30          # 's' ile kaydedilen son süre (bellekte tutulan tampon)
+  plot_height: 150          # grafik paneli yüksekliği (piksel)
+  overlay_alpha: 0.35       # geçerli piksel (ROI ∩ deri) boyamasının saydamlığı
+  output_dir: experiments/raw
+
+signal:
+  fs: 30.0                  # sabit örnekleme frekansı (yeniden örnekleme hedefi, Hz)
+  roi_combine: mean         # mean (ROI'lerin NaN yok sayan ortalaması) | forehead | left_cheek | right_cheek
+  max_nan_ratio: 0.3        # bundan fazla NaN varsa kayıt analiz edilmez
+  # Tarvainen et al. 2002 smoothness priors; büyüdükçe yalnızca daha yavaş trend çıkarılır.
+  detrend_lambda: 100
+  bandpass:                 # Butterworth; 0.7-4 Hz = 42-240 BPM
+    low_hz: 0.7
+    high_hz: 4.0
+    order: 4                # offline sosfiltfilt etkin dereceyi ikiye katlar
+  welch:
+    segment_sec: 10.0       # segment uzunluğu; kısa kayıtta tek segment
+    overlap: 0.5
+    # Sıfır dolgu: 30 Hz'de bin aralığı 0.0073 Hz (0.44 BPM). DİKKAT: bu gerçek çözünürlüğü
+    # artırmaz; gerçek çözünürlük 1/segment_sec Hz'dir (10 s -> 0.1 Hz = 6 BPM). Sıfır dolgu
+    # spektrumu yalnızca enterpole eder; tepe konumu parabolik interpolasyonla inceltilir.
+    nfft: 4096
+  snr:
+    # de Haan & Jeanne 2013: f0 ve 2*f0 çevresindeki ±window_hz bandı sinyal, bandın geri kalanı gürültü.
+    # 0.1 Hz (±6 BPM) yaygın uygulamalardaki değer; makale için orijinal tanım ayrıca teyit edilecek.
+    window_hz: 0.1
+
+methods:
+  chrom:
+    window_sec: 1.6         # de Haan & Jeanne 2013; Hann + %50 overlap-add
+  pos:
+    window_sec: 1.6         # Wang et al. 2017 (20 fps'te l = 32)
+
+analysis:
+  output_dir: experiments/analysis
+  methods: [green, chrom, pos]
+
+benchmark_fft:
+  output_dir: experiments/benchmarks
+  dft_max_log2: 11          # O(N^2) DFT için en büyük N = 2^11 (N x N complex128 matris ≈ 67 MB)
+  fft_max_log2: 16
+  min_log2: 4
+  repeats: 5                # her N için en kısa süre alınır
+
+benchmark_detrend:
+  output_dir: experiments/benchmarks
+  lam: 100
+  min_log2: 7
+  dense_max_log2: 12        # yoğun N x N float64 matris 2^12'de ≈ 134 MB; O(N^3) çözüm
+  sparse_max_log2: 17
+  repeats: 3
+
+live:
+  method: pos               # green | chrom | pos (demoda 1/2/3)
+  window_sec: 10.0          # kayan pencere; gerçek frekans çözünürlüğü 1/window_sec Hz (0.1 Hz = 6 BPM)
+  update_sec: 1.0           # güncelleme aralığı (kare zaman damgalarına göre)
+  min_fill_ratio: 0.9       # pencere bu oranda dolana kadar durum "warmup" (ölçülüyor...)
+  face_lost_sec: 1.0        # son bu kadar saniyede yüz yoksa durum "no_face"
+  max_nan_ratio: 0.5        # penceredeki NaN oranı bunu aşarsa durum "low_signal"
+  filter_mode: causal       # causal (sosfilt, canlıda uygulanabilir) | zero_phase (sosfiltfilt)
+  causal_settle_sec: 1.0    # nedensel filtrenin oturma süresi; pencerenin başından atılır
+  # Sıfır dolgu yalnızca spektrumu enterpole eder, çözünürlüğü artırmaz (bkz. signal.welch.nfft);
+  # tepe konumu parabolik interpolasyonla inceltilir.
+  nfft: 4096
+  tracker:
+    search_bpm: 15          # önceki tahminin ±15 BPM çevresindeki tepe tercih edilir
+    reacquire_updates: 3    # aralık dışı global tepe art arda bu kadar güncelleme baskınsa yeniden kilitlen
+    reacquire_power_ratio: 2.0  # "baskın": global tepe gücü >= bu oran x yerel tepe gücü
+    harmonic_tol: 0.1       # aday/tahmin oranı 2 ± %10 ya da 0.5 ± %10 ise harmonik say, kilitlenme
+    kalman_q: 4.0           # süreç gürültüsü (BPM^2/s): nabız saniyede ~2 BPM'den hızlı değişmez
+    kalman_r_base: 4.0      # 0 dB SNR'da ölçüm varyansı (BPM^2); R = r_base / SNR_lineer
+    min_snr_linear: 0.1     # R'nin üst sınırı = 10 x r_base
+  # Güven eşikleri şimdilik tahmini (referanssız SNR); UBFC ile gerçek hata–güven ilişkisi
+  # incelenerek kalibre edilecek.
+  confidence:
+    high: {min_snr_db: 3.0, max_nan_ratio: 0.05, min_face_ratio: 0.95}
+    medium: {min_snr_db: 0.0, max_nan_ratio: 0.2, min_face_ratio: 0.8}
+
+live_demo:
+  window_name: "nabiz - canli BPM"
+  panel_width: 360          # sağdaki BPM paneli genişliği (piksel)
+  wave_height: 140          # alttaki BVP dalgası yüksekliği
+  spectrum_height: 150      # sağ alttaki spektrum yüksekliği
+  output_dir: experiments/live
